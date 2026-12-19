@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#07080a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Расписание</title>
+<style>
+:root {
+--bg: #07080a;
+--surface: rgba(12, 14, 18, 0.58);
+--surface-soft: rgba(12, 14, 18, 0.38);
+--surface-now: rgba(255, 255, 255, 0.18);
+--border: rgba(255, 255, 255, 0.13);
+--border-strong: rgba(255, 255, 255, 0.36);
+--text: #f8fafc;
+--text-dim: #cbd5e1;
+--muted: #7c8594;
+--safe-top: env(safe-area-inset-top, 0px);
+--safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+width: 100%;
+height: 100%;
+background: var(--bg);
+color: var(--text);
+font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+overflow: hidden;
+}
+
+.app {
+position: relative;
+width: 100%;
+height: 100dvh;
+display: flex;
+flex-direction: column;
+background: #0d0f13;
+overflow: hidden;
+}
+
+.bg-video {
+position: absolute;
+inset: 0;
+width: 100%;
+height: 100%;
+object-fit: cover;
+opacity: 0.85;
+filter: contrast(1.05) brightness(0.88);
+pointer-events: none;
+z-index: 0;
+}
+
+.glass {
+position: relative;
+z-index: 1;
+flex: 1;
+min-height: 0;
+display: flex;
+flex-direction: column;
+padding: calc(16px + var(--safe-top)) 16px calc(18px + var(--safe-bottom));
+background: linear-gradient(
+180deg,
+rgba(8, 10, 14, 0.42) 0%,
+rgba(8, 10, 14, 0.62) 55%,
+rgba(6, 7, 10, 0.82) 100%
+);
+}
+
+.header {
+display: flex;
+flex-direction: column;
+gap: 12px;
+flex-shrink: 0;
+margin-bottom: 14px;
+}
+
+.top-bar {
+display: flex;
+align-items: center;
+justify-content: space-between;
+gap: 10px;
+}
+
+.app-title {
+font-size: 26px;
+font-weight: 700;
+letter-spacing: -0.02em;
+color: #ffffff;
+text-shadow: 0 2px 12px rgba(0, 0, 0, 0.75);
+}
+
+.pill {
+background: rgba(12, 14, 18, 0.66);
+border: 1px solid rgba(255, 255, 255, 0.2);
+color: var(--text);
+font-size: 13px;
+font-weight: 700;
+letter-spacing: 0.03em;
+padding: 7px 13px;
+border-radius: 999px;
+white-space: nowrap;
+font-variant-numeric: tabular-nums;
+backdrop-filter: blur(12px);
+-webkit-backdrop-filter: blur(12px);
+}
+
+.tabs {
+position: relative;
+display: grid;
+grid-template-columns: repeat(7, 1fr);
+align-items: center;
+padding: 3px;
+border-radius: 14px;
+background: rgba(12, 14, 18, 0.64);
+border: 1px solid var(--border);
+backdrop-filter: blur(12px);
+-webkit-backdrop-filter: blur(12px);
+}
+
+.thumb {
+position: absolute;
+top: 3px;
+bottom: 3px;
+left: 3px;
+border-radius: 11px;
+background: rgba(255, 255, 255, 0.22);
+border: 1px solid rgba(255, 255, 255, 0.3);
+transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+pointer-events: none;
+}
+
+.tabs button {
+position: relative;
+z-index: 1;
+border: 0;
+background: transparent;
+color: var(--text-dim);
+font-size: 13px;
+font-weight: 600;
+padding: 9px 4px;
+border-radius: 11px;
+cursor: pointer;
+transition: color 0.2s ease, transform 0.14s ease;
+}
+
+.tabs button:active { transform: scale(0.94); }
+.tabs button.active { color: #ffffff; }
+
+.stage {
+position: relative;
+flex: 1;
+min-height: 0;
+overflow-y: auto;
+-webkit-overflow-scrolling: touch;
+touch-action: pan-y pinch-zoom;
+scrollbar-width: none;
+padding-bottom: 12px;
+}
+.stage::-webkit-scrollbar { display: none; }
+
+.list {
+display: flex;
+flex-direction: column;
+gap: 9px;
+will-change: transform, opacity;
+transition: transform 0.18s ease-out, opacity 0.18s ease-out;
+}
+
+.list.swiping { transition: none; }
+
+.list.enter-right { animation: slideInRight 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.list.enter-left { animation: slideInLeft 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@keyframes slideInRight {
+from { opacity: 0; transform: translateX(28px); }
+to { opacity: 1; transform: translateX(0); }
+}
+@keyframes slideInLeft {
+from { opacity: 0; transform: translateX(-28px); }
+to { opacity: 1; transform: translateX(0); }
+}
+
+.row {
+display: flex;
+align-items: center;
+justify-content: space-between;
+gap: 12px;
+min-height: 58px;
+padding: 13px 16px;
+border-radius: 18px;
+font-size: 16px;
+line-height: 1.3;
+color: var(--text);
+background: var(--surface);
+border: 1px solid var(--border);
+text-shadow: 0 1px 8px rgba(0, 0, 0, 0.75);
+opacity: 0;
+animation: rowFade 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes rowFade {
+from { opacity: 0; transform: translateY(8px); }
+to { opacity: 1; transform: translateY(0); }
+}
+
+.row.muted {
+color: var(--muted);
+background: var(--surface-soft);
+border-color: rgba(255, 255, 255, 0.05);
+font-style: italic;
+}
+
+.row.muted .meta,
+.row.muted .room { color: #6b7280; }
+
+.row .left {
+min-width: 0;
+font-weight: 500;
+white-space: nowrap;
+overflow: hidden;
+text-overflow: ellipsis;
+}
+
+.row .meta {
+display: flex;
+flex-direction: column;
+align-items: flex-end;
+gap: 2px;
+flex-shrink: 0;
+font-size: 12.5px;
+color: var(--text-dim);
+}
+
+.row .time {
+font-variant-numeric: tabular-nums;
+opacity: 0.92;
+}
+
+.row .room {
+font-size: 12px;
+color: #e2e8f0;
+}
+
+.row.now {
+align-items: center;
+padding: 18px 18px;
+border-radius: 22px;
+color: #ffffff;
+background: var(--surface-now);
+border-color: var(--border-strong);
+box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.now-stack {
+display: flex;
+flex-direction: column;
+gap: 4px;
+min-width: 0;
+font-variant-numeric: tabular-nums;
+}
+
+.now-start {
+font-size: 12px;
+font-weight: 700;
+letter-spacing: 0.04em;
+text-transform: uppercase;
+color: #e2e8f0;
+}
+
+.now-title {
+font-size: 20px;
+font-weight: 700;
+color: #ffffff;
+white-space: nowrap;
+overflow: hidden;
+text-overflow: ellipsis;
+}
+
+.now-end {
+font-size: 13px;
+color: #e2e8f0;
+opacity: 0.95;
+}
+
+.row.now .room {
+font-size: 14px;
+font-weight: 600;
+color: #ffffff;
+flex-shrink: 0;
+}
+
+.empty {
+margin-top: 24px;
+text-align: center;
+color: #e2e8f0;
+background: var(--surface);
+border: 1px solid var(--border);
+border-radius: 22px;
+font-size: 16px;
+padding: 64px 20px;
+}
+
+.err {
+color: #fca5a5;
+font-size: 12px;
+margin-top: 6px;
+word-break: break-word;
+}
+</style>
+</head>
+<body>
+<div class="app">
+<video class="bg-video" src="bg.mp4" autoplay loop muted playsinline></video>
+<div class="glass">
+<div class="header">
+<div class="top-bar">
+<h1 class="app-title">Расписание</h1>
+<div class="pill" id="dayLabel">СБ · 00:00</div>
+</div>
+<div class="tabs" id="tabs">
+<div class="thumb" id="thumb"></div>
+</div>
+</div>
+<div class="stage" id="stage">
+<div class="list" id="list"></div>
+</div>
+<div class="err" id="err"></div>
+</div>
+</div>
+
+<script>
+window.onerror = function (msg, url, line) {
+var el = document.getElementById("err");
+if (el) el.textContent = "JS: " + msg + " (стр. " + line + ")";
+};
+
+var SCHEDULE = {
+1: [
+["Урока нет", "каб. —", "08:00", "08:35", true],
+["Английский", "каб. 203 А", "08:45", "09:25"],
+["Физика", "каб. 303 Б", "09:35", "10:15"],
+["Физкультура", "каб. 209 Б", "10:25", "11:05"],
+["Русский язык", "каб. 100 Б", "11:15", "11:55"],
+["ОБЗР", "каб. 100 С", "12:05", "12:45"],
+["Геометрия", "каб. 307 Б", "12:55", "13:35"],
+["Классный час", "каб. 100 Б", "13:45", "14:25"]
+],
+2: [
+["География", "каб. 300 Б", "08:00", "08:45"],
+["Алгебра", "каб. 307 Б", "08:55", "09:40"],
+["История", "каб. 103 Б", "09:50", "10:35"],
+["Физкультура", "каб. 209 Б", "10:50", "11:35"],
+["Информатика", "каб. 301 Б", "11:50", "12:35"],
+["Русский язык", "каб. 212 Б", "12:45", "13:30"],
+["Обществознание", "каб. 103 Б", "13:40", "14:25"]
+],
+3: [
+["Физика", "каб. 303 Б", "08:00", "08:45"],
+["География", "каб. 300 Б", "08:55", "09:40"],
+["Вероятность и статистика", "каб. 307 Б", "09:50", "10:35"],
+["Литература", "каб. 212 Б", "10:50", "11:35"],
+["Труд (технология)", "каб. 101 А", "11:50", "12:35"],
+["Биология", "каб. 103 Б", "12:45", "13:30"]
+],
+4: [
+["Урока нет", "каб. —", "08:00", "08:40", true],
+["Родная литература", "каб. 100 Б", "08:50", "09:30"],
+["Английский", "каб. 203 А", "10:05", "10:45"],
+["Литература", "каб. 212 Б", "10:55", "11:35"],
+["Физкультура", "каб. 209 Б", "11:45", "12:25"],
+["Алгебра", "каб. 307 Б", "12:35", "13:15"],
+["Химия", "каб. 102 Б", "13:25", "14:05"]
+],
+5: [
+["Урока нет", "каб. —", "08:00", "08:45", true],
+["Физика", "каб. 303 Б", "08:55", "09:40"],
+["Русский язык", "каб. 212 Б", "09:50", "10:35"],
+["Биология", "каб. 103 Б", "10:50", "11:35"],
+["Химия", "каб. 102 Б", "11:50", "12:35"],
+["Алгебра", "каб. 307 Б", "12:45", "13:30"],
+["Литература", "каб. 212 Б", "13:40", "14:25"]
+],
+6: [
+["История", "каб. 103 Б", "08:00", "08:40"],
+["Геометрия", "каб. 307 Б", "08:45", "09:25"],
+["Английский", "каб. 203 А", "09:30", "10:10"],
+["Русский язык", "каб. 212 Б", "10:15", "10:55"],
+["Родной русский язык", "каб. 100 Б", "11:00", "11:40"]
+],
+0: []
+};
+
+var NAMES = { 1: "ПН", 2: "ВТ", 3: "СР", 4: "ЧТ", 5: "ПТ", 6: "СБ", 0: "ВС" };
+var ORDER = [1, 2, 3, 4, 5, 6, 0];
+var selectedDay = new Date().getDay();
+var tabsBuilt = false;
+
+function pad(n) { return n < 10 ? "0" + n : "" + n; }
+function toMin(s) { var p = s.split(":"); return (+p[0]) * 60 + (+p[1]); }
+function trimZero(s) { return s.replace(/^0/, ""); }
+
+function moveThumb() {
+var box = document.getElementById("tabs");
+var thumb = document.getElementById("thumb");
+var active = box.querySelector("button.active");
+if (!active || !thumb) return;
+var left = active.offsetLeft - 3;
+thumb.style.width = active.offsetWidth + "px";
+thumb.style.transform = "translateX(" + left + "px)";
+}
+
+function renderTabs() {
+var box = document.getElementById("tabs");
+if (!tabsBuilt) {
+var html = '<div class="thumb" id="thumb"></div>';
+for (var i = 0; i < ORDER.length; i++) {
+var d = ORDER[i];
+html += '<button data-d="' + d + '" onclick="pickDay(' + d + ')">' + NAMES[d] + "</button>";
+}
+box.innerHTML = html;
+tabsBuilt = true;
+}
+var btns = box.querySelectorAll("button");
+for (var j = 0; j < btns.length; j++) {
+var bd = +btns[j].getAttribute("data-d");
+btns[j].className = bd === selectedDay ? "active" : "";
+}
+requestAnimationFrame(moveThumb);
+}
+
+function pickDay(d) {
+if (d === selectedDay) return;
+var dir = ORDER.indexOf(d) >= ORDER.indexOf(selectedDay) ? "enter-right" : "enter-left";
+selectedDay = d;
+render(dir);
+}
+
+function stepDay(delta) {
+var idx = ORDER.indexOf(selectedDay);
+var nextIdx = (idx + delta + ORDER.length) % ORDER.length;
+pickDay(ORDER[nextIdx]);
+}
+
+function render(dir) {
+renderTabs();
+var now = new Date();
+var curMin = now.getHours() * 60 + now.getMinutes();
+document.getElementById("dayLabel").textContent = NAMES[selectedDay] + " · " + pad(now.getHours()) + ":" + pad(now.getMinutes());
+
+var lessons = SCHEDULE[selectedDay] || [];
+var list = document.getElementById("list");
+var stage = document.getElementById("stage");
+list.style.transform = "";
+list.style.opacity = "";
+list.className = "list" + (dir ? " " + dir : "");
+stage.scrollTop = 0;
+
+if (!lessons.length) {
+list.innerHTML = '<div class="empty">Воскресенье — выходной, уроков нет</div>';
+return;
+}
+
+var html = "";
+var hasMutedFirst = lessons.length > 0 && Boolean(lessons[0][4]);
+var lessonNum = hasMutedFirst ? 1 : 0;
+
+for (var i = 0; i < lessons.length; i++) {
+var it = lessons[i];
+var isMuted = Boolean(it[4]);
+var title;
+if (isMuted) {
+title = it[0];
+} else {
+lessonNum++;
+title = lessonNum + ". " + it[0];
+}
+var isNow = !isMuted && (selectedDay === now.getDay()) && curMin >= toMin(it[2]) && curMin <= toMin(it[3]);
+var delay = (i * 26) + "ms";
+
+if (isNow) {
+html +=
+'<div class="row now" style="animation-delay:' + delay + '">' +
+'<div class="now-stack">' +
+'<span class="now-start">Сейчас · с ' + trimZero(it[2]) + "</span>" +
+'<span class="now-title">' + title + "</span>" +
+'<span class="now-end">закончится в ' + trimZero(it[3]) + "</span>" +
+"</div>" +
+'<span class="room">' + it[1] + "</span>" +
+"</div>";
+} else {
+html +=
+'<div class="row ' + (isMuted ? "muted" : "") + '" style="animation-delay:' + delay + '">' +
+'<span class="left">' + title + "</span>" +
+'<span class="meta">' +
+'<span class="time">' + it[2] + "–" + it[3] + "</span>" +
+'<span class="room">' + it[1] + "</span>" +
+"</span>" +
+"</div>";
+}
+}
+list.innerHTML = html;
+}
+
+(function bindSwipe() {
+var stage = document.getElementById("stage");
+var list = document.getElementById("list");
+var startX = 0, startY = 0, dx = 0, locked = null;
+
+stage.addEventListener("touchstart", function (e) {
+if (!e.touches || !e.touches.length) return;
+startX = e.touches[0].clientX;
+startY = e.touches[0].clientY;
+dx = 0;
+locked = null;
+}, { passive: true });
+
+stage.addEventListener("touchmove", function (e) {
+if (!e.touches || !e.touches.length) return;
+var diffX = e.touches[0].clientX - startX;
+var diffY = e.touches[0].clientY - startY;
+
+if (!locked && (Math.abs(diffX) > 10 || Math.abs(diffY) > 10)) {
+locked = Math.abs(diffX) > Math.abs(diffY) * 1.25 ? "x" : "y";
+}
+
+if (locked === "x") {
+dx = diffX;
+list.classList.add("swiping");
+list.style.transform = "translateX(" + (dx * 0.45) + "px)";
+list.style.opacity = String(Math.max(0.55, 1 - Math.abs(dx) / 380));
+}
+}, { passive: true });
+
+function finishSwipe() {
+if (locked === "x") {
+list.classList.remove("swiping");
+if (dx <= -60) stepDay(1);
+else if (dx >= 60) stepDay(-1);
+else {
+list.style.transform = "";
+list.style.opacity = "";
+}
+}
+locked = null;
+dx = 0;
+}
+
+stage.addEventListener("touchend", finishSwipe, { passive: true });
+stage.addEventListener("touchcancel", finishSwipe, { passive: true });
+})();
+
+window.addEventListener("resize", moveThumb);
+render();
+setInterval(render, 30000);
+</script>
+</body>
+</html>
